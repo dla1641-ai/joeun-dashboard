@@ -1855,7 +1855,7 @@
                                     <tr>
                                         <th>일자</th>
                                         <th>품목</th>
-                                        <th>수거량(kg)</th>
+                                        <th id="stmtQtyHeader">수거량</th>
                                         <th>비고</th>
                                     </tr>
                                 </thead>
@@ -10136,6 +10136,7 @@ function stmtNum(v){
     const n=Number(s.replace(/[^\d.-]/g,''));
     return Number.isFinite(n)?n:0;
 }
+function stmtQtyFmt(v){return (Number(v)||0).toLocaleString('ko-KR',{maximumFractionDigits:12});}
 function stmtFmt(v){return Math.round(Number(v)||0).toLocaleString('ko-KR');}
 function stmtCellValue(cell){
     const v=cell?.value;
@@ -10161,12 +10162,41 @@ function stmtRateNum(v){
     const m=String(v||'').replace(/,/g,'').match(/-?\d+(?:\.\d+)?/);
     return m?Number(m[0]):null;
 }
-function stmtRateText(v){
+// Preserve the original billing unit and exact price; never merge L and kg.
+function stmtQtyUnit(v){
+    const t=String(v||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+    const m=t.match(/(?:\/|\()(?:(kg|킬로그램|㎏)|(l|리터|ℓ)|(ton|t|톤))\)?$/i);
+    return m?(m[1]?'kg':m[2]?'L':'t'):'';
+}
+function stmtRateText(v,unit){
     const n=stmtRateNum(v);
-    if(n!==null&&Number.isFinite(n))return `${Number.isInteger(n)?n:n.toFixed(2).replace(/0+$/,'').replace(/\.$/,'')}원/kg`;
+    const u=stmtQtyUnit(v)||unit||'';
+    if(n!==null&&Number.isFinite(n))return n+'원'+(u?'/'+u:'');
     return String(v||'').trim()||'미입력';
 }
-function stmtRateKey(v){const n=stmtRateNum(v);return n!==null?`N:${n}`:`S:${String(v||'').replace(/\s+/g,'').toLowerCase()}`;}
+function stmtRateKey(v){const n=stmtRateNum(v);return n!==null?'N:'+n+':'+stmtQtyUnit(v):'S:'+String(v||'').replace(/\s+/g,'').toLowerCase();}
+function stmtGroupDetails(entries){
+    const grouped=new Map(), result=[];
+    for(const e of entries){
+        for(const d of e.details){
+            const row={...d,waste:e.waste,qtyUnit:e.qtyUnit||'',sources:[d.source],items:[d.item],notes:[d.note]};
+            const rate=stmtRateNum(d.rateText);
+            if(!d.date||!stmtNormKey(e.waste)||rate===null||!row.qtyUnit||!Number.isFinite(d.qty)){
+                result.push(row);continue;
+            }
+            const k=JSON.stringify([d.date,stmtNormKey(e.waste),rate,row.qtyUnit]);
+            const prev=grouped.get(k);
+            if(!prev){grouped.set(k,row);result.push(row);continue;}
+            prev.qty+=d.qty;
+            prev.sources.push(d.source);prev.items.push(d.item);prev.notes.push(d.note);
+        }
+    }
+    for(const d of result){
+        d.item=stmtUniqueNonEmpty(d.items).join(' / ')||'폐기물 수거';
+        d.note=stmtUniqueNonEmpty(d.notes).filter(n=>!/^[-+]?\d+(?:\.\d+)?$/.test(n)).join(' / ');
+    }
+    return result.sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999'))||String(a.waste||'').localeCompare(String(b.waste||''))||String(a.rateKey||'').localeCompare(String(b.rateKey||'')));
+}
 function stmtDays(a,b){
     const x=new Date(`${a}T00:00:00`),y=new Date(`${b}T00:00:00`);
     if(Number.isNaN(x.getTime())||Number.isNaN(y.getTime()))return 0;
@@ -10251,9 +10281,13 @@ async function stmtParseFile(file){
     const customerName=stmtText(ws,'J8');
     const waste=stmtText(ws,'J10');
     const rawRate=stmtText(ws,'G17')||stmtText(ws,'E21');
-    const rateText=stmtRateText(rawRate);
-
     const detailTitle=stmtFindRow(ws,'수거 내역',30);
+    const headerUnit=detailTitle>0?stmtQtyUnit(stmtText(ws,`H${detailTitle+1}`)):'';
+    const rateUnit=stmtQtyUnit(rawRate);
+    const qtyUnit=headerUnit||rateUnit;
+    const unitConflict=Boolean(headerUnit&&rateUnit&&headerUnit!==rateUnit);
+    const rateText=stmtRateText(rawRate,qtyUnit);
+
     const detailHead=detailTitle>0?detailTitle+1:-1;
     const details=[];
     let detailTotal=-1;
@@ -10295,7 +10329,7 @@ async function stmtParseFile(file){
         supplier,account,upboxLink,
         customerBiz,customerName,waste,
         periodText,period:p,
-        rateText,rateKey:stmtRateKey(rateText),
+        rateText,rateKey:stmtRateKey(rateText),qtyUnit,unitConflict,
         supply:stmtCellNum(ws,'F24')||stmtCellNum(ws,'F20'),
         vat:stmtCellNum(ws,'G24')||stmtCellNum(ws,'G20'),
         amount:stmtCellNum(ws,'F13')||stmtCellNum(ws,'K35'),
@@ -10360,7 +10394,12 @@ function stmtCombined(){
     const multiRate=rates.length>1;
 
     const wastes=[...new Set(es.map(e=>e.waste).filter(Boolean))];
-    const details=es.flatMap(e=>e.details).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999'))||String(a.rateKey).localeCompare(String(b.rateKey)));
+    const units=[...new Set(es.map(e=>e.qtyUnit).filter(Boolean))];
+    const unitMismatch=units.length>1||es.some(e=>e.unitConflict);
+    const qtyUnit=units.length===1?units[0]:'';
+    const detailCountBefore=es.reduce((sum,e)=>sum+e.details.length,0);
+    const details=stmtGroupDetails(es);
+    if(wastes.length>1)details.forEach(d=>{if(d.waste)d.item=`${d.item} (${d.waste})`;});
     const adjustments=es.flatMap(e=>e.adjustments).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999')));
 
     // 거래명세서는 월 단위 통합.
@@ -10394,7 +10433,8 @@ function stmtCombined(){
     const dueDates=es.map(e=>e.dueDate).filter(Boolean).sort();
 
     return {
-        valid:!customerMismatch&&!supplierMismatch&&!monthMismatch,
+        valid:!customerMismatch&&!supplierMismatch&&!monthMismatch&&!unitMismatch,
+        qtyUnit,unitMismatch,detailCountBefore,
         customerMismatch,supplierMismatch,accountMismatch,accountValues,monthMismatch,billingMonth,
         supplier,account,upboxLink,
         customerBiz:es[0].customerBiz,
@@ -10436,7 +10476,7 @@ function stmtRender(){
                 <div class="text-[10px] ${e.typoPurchase?'text-amber-600':'text-emerald-600'}">${e.typoPurchase?'매입 문구 감지 → 통합본에서는 거래명세서로 출력':'거래명세서'}</div>
             </div>
             <div>${stmtEsc(e.periodText||'-')}</div>
-            <div class="font-bold">${stmtFmt(e.totalQty)}kg</div>
+            <div class="font-bold">${stmtQtyFmt(e.totalQty)}${stmtEsc(e.qtyUnit||'')}</div>
             <div>${stmtFmt(e.supply)}원</div>
             <div class="font-bold">${stmtEsc(e.rateText)}</div>
             <button type="button" onclick="stmtRemove('${e.id}')" class="w-8 h-8 rounded-lg border border-red-200 text-red-500 hover:bg-red-50">×</button>
@@ -10447,8 +10487,10 @@ function stmtRender(){
     if(c.supplierMismatch)msgs.push('❌ 서로 다른 공급자 법인이 섞여 있습니다. 공급자 사업자번호가 같은 명세서끼리만 통합해주세요.');
     if(c.accountMismatch)msgs.push(`⚠️ 업로드 파일의 입금계좌/안내문이 서로 다릅니다. 가장 많이 등장한 값으로 출력합니다.`);
     if(c.monthMismatch)msgs.push('❌ 서로 다른 정산월의 명세서가 섞여 있습니다. 같은 월 명세서끼리 통합해주세요.');
+    if(c.unitMismatch)msgs.push('❌ 수거량 또는 단가의 단위가 다릅니다. L·kg·t 명세서는 단위별로 통합해주세요.');
+    if(c.detailCountBefore>c.details.length)msgs.push(`ℹ️ 같은 날짜·폐기물·단가의 수거량을 합산했습니다. ${c.detailCountBefore}건 → ${c.details.length}건`);
     if(c.typoCount)msgs.push(`ℹ️ ${c.typoCount}개 파일의 제목에 ‘매입’ 문구가 있으나 통합본은 정상 ‘거래명세서’로 출력합니다.`);
-    if(c.detailQty&&c.sourceQty&&Math.abs(c.detailQty-c.sourceQty)>0.01)msgs.push(`⚠️ 원본 TOTAL(${stmtFmt(c.sourceQty)}kg)과 상세 합계(${stmtFmt(c.detailQty)}kg)가 다릅니다.`);
+    if(c.detailQty&&c.sourceQty&&Math.abs(c.detailQty-c.sourceQty)>0.01)msgs.push(`⚠️ 원본 TOTAL(${stmtQtyFmt(c.sourceQty)}${c.qtyUnit})과 상세 합계(${stmtQtyFmt(c.detailQty)}${c.qtyUnit})가 다릅니다.`);
     if(c.multiRate)msgs.push(`ℹ️ 단가가 ${c.rates.length}개입니다. 평균단가를 만들지 않고 ${c.rates.join(' / ')}로 각각 표시합니다.`);
     validation.innerHTML=msgs.length?msgs.map(m=>`<div class="mt-1 ${m.startsWith('❌')?'text-red-600':m.startsWith('⚠️')?'text-amber-600':'text-slate-500'}">${stmtEsc(m)}</div>`).join(''):'<span class="text-emerald-600">✅ 통합 가능한 파일입니다.</span>';
 
@@ -10460,18 +10502,20 @@ function stmtRender(){
             <div class="text-slate-400 font-bold">고객사</div><div class="font-bold">${stmtEsc(c.customerName||'-')}</div>
             <div class="text-slate-400 font-bold">사업자번호</div><div>${stmtEsc(c.customerBiz||'-')}</div>
             <div class="text-slate-400 font-bold">집계기간</div><div>${stmtEsc(c.periodDisplay||'-')}</div>
-            <div class="text-slate-400 font-bold">총 수량</div><div class="font-bold text-teal-700">${stmtFmt(c.totalQty)} kg</div>
+            <div class="text-slate-400 font-bold">총 수량</div><div class="font-bold text-teal-700">${stmtQtyFmt(c.totalQty)} ${stmtEsc(c.qtyUnit)}</div>
             <div class="text-slate-400 font-bold">공급가액</div><div>${stmtFmt(c.supply)} 원</div>
             <div class="text-slate-400 font-bold">부가세</div><div>${stmtFmt(c.vat)} 원</div>
             <div class="text-slate-400 font-bold">청구금액</div><div class="text-xl font-bold">${stmtFmt(c.amount)} 원</div>
             <div class="text-slate-400 font-bold">계약단가</div><div class="font-bold ${c.multiRate?'text-amber-700':''}">${stmtEsc(c.rateDisplay||'-')}</div>
         </div>`;
     count.textContent=`${c.details.length.toLocaleString('ko-KR')}건`;
+    const detailHeader=document.getElementById('stmtQtyHeader');
+    if(detailHeader)detailHeader.textContent=c.qtyUnit?`수거량(${c.qtyUnit})`:'수거량';
     tbody.innerHTML=c.details.length?c.details.map(d=>`
         <tr>
             <td>${stmtEsc(d.date)}</td>
             <td>${stmtEsc(d.item)}</td>
-            <td class="font-bold">${stmtFmt(d.qty)}</td>
+            <td class="font-bold">${stmtQtyFmt(d.qty)}</td>
             <td class="${c.multiRate?'font-bold text-amber-700':''}">${stmtEsc(stmtBuildDetailNote(d,c.multiRate))}</td>
         </tr>`).join(''):'<tr><td colspan="4" class="text-slate-400 py-8">상세내역을 찾지 못했습니다.</td></tr>';
     xbtn.disabled=!c.valid;pbtn.disabled=!c.valid;
@@ -10620,7 +10664,7 @@ async function stmtBuildExcelWorkbook(){
     rr++;
 
     // 수거 내역 헤더
-    writeStyledRow(rr,[null,'일 자',null,'품 목',null,null,null,'수거량(kg)',null,null,'비고',null],base.rows.detailHead>0?base.rows.detailHead:38);
+    writeStyledRow(rr,[null,'일 자',null,'품 목',null,null,null,c.qtyUnit?`수거량(${c.qtyUnit})`:'수거량',null,null,'비고',null],base.rows.detailHead>0?base.rows.detailHead:38);
     stmtMergeSafe(ws,`B${rr}:C${rr}`);
     stmtMergeSafe(ws,`D${rr}:G${rr}`);
     stmtMergeSafe(ws,`H${rr}:J${rr}`);
@@ -10784,7 +10828,7 @@ function stmtPdfFirstPage(c,pageCount){
             <tr><td>추가 수거 요금</td><td>-</td><td>${c.multiRate?'계약별 상이':stmtEsc(String(stmtRateNum(c.rates[0])??'-'))}</td></tr>
             <tr><td>기타</td><td>-</td><td>-</td><td>0</td><td>0</td></tr>
             <tr><td>할인·할증</td><td>-</td><td>-</td><td>0</td><td>0</td></tr>
-            <tr><td><b>TOTAL</b></td><td><b>${stmtFmt(c.totalQty)}</b></td><td></td><td><b>${stmtFmt(c.supply)}</b></td><td><b>${stmtFmt(c.vat)}</b></td></tr>
+            <tr><td><b>TOTAL</b></td><td><b>${stmtQtyFmt(c.totalQty)}</b></td><td></td><td><b>${stmtFmt(c.supply)}</b></td><td><b>${stmtFmt(c.vat)}</b></td></tr>
           </table>
         </div>
         <div>
@@ -10803,7 +10847,7 @@ function stmtPdfDetailPage(c,rows,pageNo,pageCount){
         <tr>
           <td>${stmtEsc(d.date)}</td>
           <td>${stmtEsc(d.item)}</td>
-          <td>${stmtFmt(d.qty)}</td>
+          <td>${stmtQtyFmt(d.qty)}</td>
           <td>${stmtEsc(stmtBuildDetailNote(d,c.multiRate))}</td>
         </tr>`).join('');
     return `
@@ -10817,12 +10861,12 @@ function stmtPdfDetailPage(c,rows,pageNo,pageCount){
           <col style="width:20%">
           <col style="width:20%">
         </colgroup>
-        <thead><tr><th>일 자</th><th>품 목</th><th>수거량(kg)</th><th>비고</th></tr></thead>
+        <thead><tr><th>일 자</th><th>품 목</th><th>${stmtEsc(c.qtyUnit?`수거량(${c.qtyUnit})`:'수거량')}</th><th>비고</th></tr></thead>
         <tbody>${detailRows}</tbody>
       </table>
       ${pageNo===pageCount?`
         <table class="stmt-detail-table" style="margin-top:-1px">
-          <tr class="total"><td colspan="2">TOTAL</td><td>${stmtFmt(c.totalQty)}</td><td></td></tr>
+          <tr class="total"><td colspan="2">TOTAL</td><td>${stmtQtyFmt(c.totalQty)}</td><td></td></tr>
         </table>`:''}
       ${pageNo===pageCount&&c.adjustments.length?`
         <div style="height:18px"></div>
