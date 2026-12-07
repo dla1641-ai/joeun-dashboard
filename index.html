@@ -10381,7 +10381,7 @@ function stmtWasteGroups(entries=STMT.entries){
 }
 function stmtSetMode(mode){
     if(STMT.busy)return;
-    STMT.mode=mode==='waste'?'waste':'all';stmtRender();
+    STMT.mode=mode==='waste'?'waste':'all';if(STMT.mode==='waste')STMT.wasteKey='__all_wastes__';stmtRender();
 }
 function stmtSelectWaste(key){
     if(STMT.busy)return;
@@ -10390,8 +10390,26 @@ function stmtSelectWaste(key){
 function stmtSelectedEntries(){
     if(STMT.mode!=='waste')return STMT.entries;
     const groups=stmtWasteGroups();
-    if(!groups.has(STMT.wasteKey))STMT.wasteKey=groups.keys().next().value||'';
-    return groups.get(STMT.wasteKey)||[];
+    if(!groups.has(STMT.wasteKey)&&STMT.wasteKey!=='__all_wastes__')STMT.wasteKey='__all_wastes__';
+    return STMT.wasteKey==='__all_wastes__'?STMT.entries:(groups.get(STMT.wasteKey)||[]);
+}
+function stmtShortWaste(v){
+    const t=String(v||'').replace(/^\s*\([0-9-]+\)\s*/,'').trim();
+    if(t.startsWith('폐합성수지류'))return '폐합성수지류';
+    if(t.startsWith('음식물류폐기물'))return '음식물류폐기물';
+    return t||'폐기물 미확인';
+}
+function stmtBillingRows(es){
+    const groups=new Map();
+    for(const e of es){
+        const key=JSON.stringify([String(e.waste||'').trim().replace(/\s+/g,' ').toLowerCase(),e.rateKey,e.qtyUnit||'']);
+        if(!groups.has(key))groups.set(key,{waste:e.waste,rate:e.rateText,unit:e.qtyUnit||'',qty:0,supply:0,vat:0,amount:0});
+        const g=groups.get(key);
+        const detail=(e.details||[]).reduce((sum,d)=>sum+(d.qty||0),0);
+        g.qty+=e.totalQty||detail;
+        g.supply+=e.supply||0;g.vat+=e.vat||0;g.amount+=e.amount||0;
+    }
+    return [...groups.values()].sort((a,b)=>String(a.waste||'').localeCompare(String(b.waste||''),'ko')||String(a.rate).localeCompare(String(b.rate)));
 }
 function stmtCombined(es=stmtSelectedEntries()){
     if(!es.length)return null;
@@ -10425,13 +10443,14 @@ function stmtCombined(es=stmtSelectedEntries()){
     const multiRate=rates.length>1;
 
     const wastes=[...new Set(es.map(e=>e.waste).filter(Boolean))];
+    const billingRows=stmtBillingRows(es);
     const units=[...new Set(es.map(e=>e.qtyUnit).filter(Boolean))];
     const unitMismatch=es.some(e=>e.unitConflict);
     const mixedUnits=new Set(es.map(e=>e.qtyUnit||'')).size>1;
     const qtyUnit=!mixedUnits&&units.length===1?units[0]:'';
     const detailCountBefore=es.reduce((sum,e)=>sum+e.details.length,0);
     const details=stmtGroupDetails(es);
-    if(wastes.length>1)details.forEach(d=>{if(d.waste)d.item=`${d.item} (${d.waste})`;});
+    if(wastes.length>1)details.forEach(d=>{if(d.waste)d.item=stmtShortWaste(d.waste);});
     const adjustments=es.flatMap(e=>e.adjustments).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999')));
 
     // 거래명세서는 월 단위 통합.
@@ -10477,14 +10496,14 @@ function stmtCombined(es=stmtSelectedEntries()){
 
     return {
         valid:!customerMismatch&&!supplierMismatch&&!monthMismatch&&!unitMismatch&&!(STMT.mode==='waste'&&es.some(e=>!stmtNormKey(e.waste))),
-        qtyUnit,unitMismatch,mixedUnits,qtyParts,qtyDisplay,qtyWarning,detailCountBefore,
+        qtyUnit,unitMismatch,mixedUnits,qtyParts,qtyDisplay,qtyWarning,detailCountBefore,billingRows,
         customerMismatch,supplierMismatch,accountMismatch,accountValues,monthMismatch,billingMonth,
         supplier,account,upboxLink,
         customerBiz:es[0].customerBiz,
         customerName:es[0].customerName,
         wasteText:wastes.length<=1?(wastes[0]||''):`계약별 상이\n${wastes.join(' / ')}`,
         wastes,rates,multiRate,
-        rateDisplay:multiRate?`계약별 상이 (${rates.join(' · ')})`:(rates[0]||''),
+        rateDisplay:billingRows.length>1?billingRows.map(g=>`${stmtShortWaste(g.waste)}: ${g.rate}`).join('\n'):(rates[0]||''),
         periodStart,periodEnd,periodDisplay,
         details,adjustments,
         detailQty,sourceQty,totalQty:mixedUnits?null:(detailQty||sourceQty),
@@ -10499,7 +10518,7 @@ function stmtCombined(es=stmtSelectedEntries()){
 function stmtQuantityValue(c){return c.mixedUnits?c.qtyDisplay:c.totalQty;}
 function stmtDetailQtyValue(d,c){return c.mixedUnits?stmtQtyFmt(d.qty)+' '+(d.qtyUnit||'단위 미확인'):d.qty;}
 function stmtDownloadName(c,ext){
-    const label=STMT.mode==='waste'?stmtSafe((c.wastes[0]||'폐기물').replace(/^\s*\([0-9-]+\)\s*/,''))+'_통합':'완전통합';
+    const label=STMT.mode==='waste'?stmtSafe(stmtShortWaste(c.wastes[0]))+'_통합':'완전통합';
     return stmtSafe(c.customerName)+'_'+c.periodStart.slice(0,7)+'_'+label+' 거래명세서.'+ext;
 }
 function stmtRender(){
@@ -10516,11 +10535,11 @@ function stmtRender(){
     const groups=stmtWasteGroups(),selected=stmtSelectedEntries();
     if(picker)picker.classList.toggle('hidden',STMT.mode!=='waste');
     if(select){
-        select.innerHTML=[...groups].map(([k,g])=>'<option value="'+stmtEsc(k)+'">'+stmtEsc(g[0].waste||'폐기물 미확인')+' ('+g.length+'개 원본)</option>').join('');
+        select.innerHTML='<option value="__all_wastes__">전체 폐기물 각각 발행 ('+groups.size+'개)</option>'+[...groups].map(([k,g])=>'<option value="'+stmtEsc(k)+'">'+stmtEsc(g[0].waste||'폐기물 미확인')+' ('+g.length+'개 원본)</option>').join('');
         select.value=STMT.wasteKey;select.disabled=STMT.busy||!groups.size;
     }
-    if(mi)mi.textContent=STMT.mode==='waste'?groups.size+'개 폐기물 중 선택한 항목만 발행 ('+selected.length+'개 원본)':STMT.entries.length+'개 원본 → 완전통합 1개 명세서';
-    if(!STMT.busy){xbtn.textContent=STMT.mode==='waste'?'↓ 선택 폐기물 Excel':'↓ 완전통합 Excel';pbtn.textContent=STMT.mode==='waste'?'↓ 선택 폐기물 PDF':'↓ 완전통합 PDF';}
+    if(mi)mi.textContent=STMT.mode==='waste'?(STMT.wasteKey==='__all_wastes__'?STMT.entries.length+'개 원본 → 폐기물별 '+groups.size+'개 명세서':groups.size+'개 폐기물 중 선택한 항목만 발행 ('+selected.length+'개 원본)'):STMT.entries.length+'개 원본 → 완전통합 1개 명세서';
+    if(!STMT.busy){const label=STMT.mode==='waste'?(STMT.wasteKey==='__all_wastes__'?'폐기물별 '+groups.size+'개':'선택 폐기물'):'완전통합';xbtn.textContent='↓ '+label+' Excel';pbtn.textContent='↓ '+label+' PDF';}
 
     if(!STMT.entries.length){
         list.innerHTML='<div class="py-8 text-center text-sm text-slate-400">선택된 명세서가 없습니다.</div>';
@@ -10569,6 +10588,9 @@ function stmtRender(){
             <div class="text-slate-400 font-bold">부가세</div><div>${stmtFmt(c.vat)} 원</div>
             <div class="text-slate-400 font-bold">청구금액</div><div class="text-xl font-bold">${stmtFmt(c.amount)} 원</div>
             <div class="text-slate-400 font-bold">계약단가</div><div class="font-bold ${c.multiRate?'text-amber-700':''}">${stmtEsc(c.rateDisplay||'-')}</div>
+        </div>
+        <div class="mt-4 border-t border-slate-200 pt-3 space-y-2">
+            ${c.billingRows.map(g=>`<div class="rounded-lg border border-slate-200 p-2"><div class="font-bold">${stmtEsc(stmtShortWaste(g.waste))}</div><div class="text-xs text-slate-500">${stmtQtyFmt(g.qty)} ${stmtEsc(g.unit)} × ${stmtEsc(g.rate)}</div><div class="text-xs">공급가액 ${stmtFmt(g.supply)}원 · 부가세 ${stmtFmt(g.vat)}원</div><div class="font-bold text-right">${stmtFmt(g.amount)}원</div></div>`).join('')}
         </div>`;
     count.textContent=`${c.details.length.toLocaleString('ko-KR')}건`;
     const detailHeader=document.getElementById('stmtQtyHeader');
@@ -10667,6 +10689,8 @@ async function stmtBuildExcelWorkbook(entries=stmtSelectedEntries()){
     ws.getCell('I17').value=c.dueDate;
     ws.getCell('C17').value=c.planName;
     ws.getCell('G17').value=c.rateDisplay;
+    ws.getCell('G17').alignment={...(ws.getCell('G17').alignment||{}),wrapText:true};
+    ws.getCell('J10').alignment={...(ws.getCell('J10').alignment||{}),wrapText:true};
 
     // 청구상세는 합계만 갱신, 평균단가 생성 금지
     ws.getCell('B19').value='청구상세';
@@ -10677,6 +10701,31 @@ async function stmtBuildExcelWorkbook(entries=stmtSelectedEntries()){
     ws.getCell('D24').value=stmtQuantityValue(c);
     ws.getCell('F24').value=c.supply;
     ws.getCell('G24').value=c.vat;
+    if(c.billingRows.length>1){
+        const groups=c.billingRows;
+        if(groups.length>12)throw new Error('첫 장에 표시 가능한 청구상세 12개를 초과했습니다. 폐기물별 발행을 선택해주세요.');
+        const end=Math.max(24,20+groups.length);
+        const notes=[ws.getCell('C26').value,ws.getCell('C27').value];
+        const styles=Array.from({length:5},(_,i)=>JSON.parse(JSON.stringify(ws.getCell(22,3+i).style||{})));
+        const totalStyles=Array.from({length:5},(_,i)=>JSON.parse(JSON.stringify(ws.getCell(24,3+i).style||{})));
+        stmtUnmergeIfNeeded(ws,'F20:F21');stmtUnmergeIfNeeded(ws,'G20:G21');stmtUnmergeIfNeeded(ws,'B19:B24');
+        for(let row=20;row<=end;row++){
+            for(let col=3;col<=7;col++){const cell=ws.getCell(row,col);cell.value=null;cell.style=JSON.parse(JSON.stringify(styles[col-3]));}
+        }
+        if(end>=26){
+            ws.getCell('C26').value=null;ws.getCell('C27').value=null;
+            // C26/C27 are original explanatory notes; restore below the expanded charge table.
+        }
+        groups.forEach((g,i)=>{
+            const row=20+i;
+            const vals=[stmtShortWaste(g.waste),stmtQtyFmt(g.qty)+(g.unit?' '+g.unit:''),g.rate,g.supply,g.vat];
+            vals.forEach((v,j)=>{const cell=ws.getCell(row,3+j);cell.value=v;cell.alignment={...(cell.alignment||{}),wrapText:true};if(j>=3)cell.numFmt='#,##0';});
+        });
+        const totals=['TOTAL',c.qtyDisplay,'',c.supply,c.vat];
+        totals.forEach((v,j)=>{const cell=ws.getCell(end,3+j);cell.value=v;cell.style=JSON.parse(JSON.stringify(totalStyles[j]));cell.alignment={...(cell.alignment||{}),wrapText:true};if(j>=3)cell.numFmt='#,##0';});
+        if(end>=26){ws.getCell(end+1,3).value=notes[0];ws.getCell(end+2,3).value=notes[1];}
+        stmtMergeSafe(ws,'B19:B'+end);ws.getCell('B19').value='청구상세';
+    }
     ws.getCell('I19').value='업박스 링크';
     ws.getCell('I20').value=c.upboxLink||STMT_FALLBACK_SUPPLIER.link;
 
@@ -10821,25 +10870,35 @@ async function stmtBuildExcelWorkbook(entries=stmtSelectedEntries()){
     ws.headerFooter={};
     return wb;
 }
+function stmtDownloadBatches(){
+    return STMT.mode==='waste'&&STMT.wasteKey==='__all_wastes__'?[...stmtWasteGroups().values()].map(g=>g.slice()):[stmtSelectedEntries().slice()];
+}
+function stmtSaveFile(bytes,type,name){
+    const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
 async function stmtDownloadExcel(){
     const btn=document.getElementById('stmtExcelBtn'),st=document.getElementById('stmtDownloadStatus');
     const old=btn.innerHTML;
     try{
         if(STMT.busy)return;STMT.busy=true;stmtRender();btn.disabled=true;btn.innerHTML='⟳ Excel 생성 중...';st.textContent='원본 서식을 기반으로 통합 중...';
-        const entries=stmtSelectedEntries().slice(),c=stmtCombined(entries),name=stmtDownloadName(c,'xlsx'),wb=await stmtBuildExcelWorkbook(entries),buf=await wb.xlsx.writeBuffer();
-        const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-        const url=URL.createObjectURL(blob),a=document.createElement('a');
-        a.href=url;a.download=name;
-        document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-        st.textContent='✅ 통합 Excel 생성 완료';
+        const batches=stmtDownloadBatches(),outputs=[];
+        for(const entries of batches){
+            const c=stmtCombined(entries);
+            if(!c?.valid)throw new Error('선택한 명세서의 고객사·공급자·정산월·단위를 확인해주세요.');
+            const name=stmtDownloadName(c,'xlsx'),wb=await stmtBuildExcelWorkbook(entries);
+            outputs.push({name,bytes:await wb.xlsx.writeBuffer()});
+        }
+        for(const o of outputs)stmtSaveFile(o.bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',o.name);
+        st.textContent='✅ Excel '+outputs.length+'개 다운로드 요청 완료'+(outputs.length>1?' (브라우저의 여러 파일 다운로드 허용 필요)':'');
     }catch(e){console.error(e);st.textContent='❌ Excel 생성 실패';alert('통합 거래명세서 Excel 생성에 실패했습니다.\\n'+e.message);}
     finally{STMT.busy=false;btn.innerHTML=old;stmtRender();}
 }
 
 // ── PDF 출력 ────────────────────────────────────────────────
 function stmtPdfRateHtml(c){
-    if(!c.multiRate)return stmtEsc(c.rateDisplay);
-    return `<div class="stmt-rate-lines">계약별 상이<br>${c.rates.map(stmtEsc).join('<br>')}</div>`;
+    if(c.billingRows.length<=1)return stmtEsc(c.rateDisplay);
+    return `<div class="stmt-rate-lines">${c.billingRows.map(g=>stmtEsc(stmtShortWaste(g.waste)+': '+g.rate)).join('<br>')}</div>`;
 }
 function stmtPdfFirstPage(c,pageCount){
     const s=c.supplier||STMT_FALLBACK_SUPPLIER,stamp=c.stampDataUrl?`<img class="stmt-stamp" src="${c.stampDataUrl}">`:'';
@@ -10885,11 +10944,12 @@ function stmtPdfFirstPage(c,pageCount){
         <div>
           <table class="stmt-doc-table">
             <colgroup><col style="width:24px"><col style="width:76px"><col style="width:84px"><col style="width:68px"><col style="width:94px"><col style="width:80px"></colgroup>
-            <tr><td class="v" rowspan="6">청구상세</td><td class="g">품목</td><td class="g">수량</td><td class="g">단가</td><td class="g">공급가액</td><td class="g">부가세</td></tr>
+            <tr><td class="v" rowspan="${c.billingRows.length>1?c.billingRows.length+2:6}">청구상세</td><td class="g">품목</td><td class="g">수량</td><td class="g">단가</td><td class="g">공급가액</td><td class="g">부가세</td></tr>
+            ${c.billingRows.length>1?c.billingRows.map(g=>`<tr><td>${stmtEsc(stmtShortWaste(g.waste))}</td><td>${stmtQtyFmt(g.qty)} ${stmtEsc(g.unit)}</td><td>${stmtEsc(g.rate)}</td><td>${stmtFmt(g.supply)}</td><td>${stmtFmt(g.vat)}</td></tr>`).join(''):`
             <tr><td>기본요금</td><td>-</td><td>-</td><td rowspan="2">${stmtFmt(c.supply)}</td><td rowspan="2">${stmtFmt(c.vat)}</td></tr>
             <tr><td>추가 수거 요금</td><td>-</td><td>${c.multiRate?'계약별 상이':stmtEsc(String(stmtRateNum(c.rates[0])??'-'))}</td></tr>
             <tr><td>기타</td><td>-</td><td>-</td><td>0</td><td>0</td></tr>
-            <tr><td>할인·할증</td><td>-</td><td>-</td><td>0</td><td>0</td></tr>
+            <tr><td>할인·할증</td><td>-</td><td>-</td><td>0</td><td>0</td></tr>`}
             <tr><td><b>TOTAL</b></td><td><b>${stmtEsc(c.qtyDisplay)}</b></td><td></td><td><b>${stmtFmt(c.supply)}</b></td><td><b>${stmtFmt(c.vat)}</b></td></tr>
           </table>
         </div>
@@ -10970,11 +11030,14 @@ async function stmtDownloadPdf(){
     const btn=document.getElementById('stmtPdfBtn'),st=document.getElementById('stmtDownloadStatus'),old=btn.innerHTML;
     try{
         if(STMT.busy)return;STMT.busy=true;stmtRender();btn.disabled=true;btn.innerHTML='⟳ PDF 생성 중...';st.textContent='업박스 양식으로 PDF 생성 중...';
-        const entries=stmtSelectedEntries().slice(),c=stmtCombined(entries),name=stmtDownloadName(c,'pdf'),bytes=await stmtBuildPdfBytes(entries);
-        const blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');
-        a.href=url;a.download=name;
-        document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-        st.textContent='✅ 통합 PDF 생성 완료';
+        const batches=stmtDownloadBatches(),outputs=[];
+        for(const entries of batches){
+            const c=stmtCombined(entries);
+            if(!c?.valid)throw new Error('선택한 명세서의 고객사·공급자·정산월·단위를 확인해주세요.');
+            outputs.push({name:stmtDownloadName(c,'pdf'),bytes:await stmtBuildPdfBytes(entries)});
+        }
+        for(const o of outputs)stmtSaveFile(o.bytes,'application/pdf',o.name);
+        st.textContent='✅ PDF '+outputs.length+'개 다운로드 요청 완료'+(outputs.length>1?' (브라우저의 여러 파일 다운로드 허용 필요)':'');
     }catch(e){console.error(e);st.textContent='❌ PDF 생성 실패';alert('통합 거래명세서 PDF 생성에 실패했습니다.\\n'+e.message);}
     finally{STMT.busy=false;btn.innerHTML=old;stmtRender();}
 }
