@@ -1733,7 +1733,8 @@
                                 <div class="st-template-row mt-3">
                                     <button type="button" onclick="stConnectSharedDrive()" class="st-mini-btn bg-emerald-600 hover:bg-emerald-700 text-white">공용 Drive 연결</button>
                                     <button id="stAdminLinkBtn" type="button" onclick="stAdminMatchDriveFiles()" class="hidden st-mini-btn bg-indigo-600 hover:bg-indigo-700 text-white">팀 공용 · Drive 원본 자동매칭</button>
-                                    <button type="button" onclick="stOpenCalibration()" class="st-mini-btn bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200">입력 위치 확인/보정</button>
+                                    <button type="button" onclick="stOpenCalibration()" class="st-mini-btn bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200">처리장 입력 위치 확인/보정</button>
+                                    <button type="button" onclick="stOpenCalibration('joeun_transport')" class="st-mini-btn bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200">조은환경 입력 위치 확인/보정</button>
                                     <input id="stRegisterTemplateFile" type="file" accept="application/pdf,.pdf" class="hidden" onchange="stRegisterSelectedTemplate(this.files?.[0])">
                                     <button id="stLocalRegisterBtn" type="button" onclick="ctEl('stRegisterTemplateFile').click()" class="st-mini-btn bg-white hover:bg-slate-50 text-slate-700 border border-slate-200">로컬 PDF 임시등록</button>
                                     <button type="button" onclick="stDeleteSelectedTemplate()" class="st-mini-btn bg-white hover:bg-red-50 text-red-600 border border-red-200">로컬 등록 삭제</button>
@@ -1745,8 +1746,10 @@
                                 <p class="text-sm font-bold">수탁처리능력확인서 PDF</p>
                                 <p class="text-xs text-slate-300 mt-1 leading-5">원본 PDF 페이지는 그대로 유지하고, 보정한 위치에 변경값만 덮어씁니다. 전체 페이지를 JPEG로 재생성하지 않습니다.</p>
                                 <button id="stDownloadBtn" type="button" onclick="stDownloadSutakPdf()" class="mt-3 w-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold rounded-xl px-4 py-3 transition-colors flex items-center justify-center gap-2">
-                                    <span>⬇</span><span>수탁확인서 PDF 다운로드</span>
+                                    <span>⬇</span><span>처리장 수탁확인서 PDF</span>
                                 </button>
+                                <button id="stPairDownloadBtn" type="button" onclick="stDownloadSutakPair()" class="mt-2 w-full bg-indigo-500 hover:bg-indigo-400 text-white font-bold rounded-xl px-4 py-3">⬇ 처리장 + 조은환경 (PDF 2개 ZIP)</button>
+                                <p id="stTransportStatus" class="mt-2 text-xs text-slate-300"></p>
                                 <p id="stDownloadStatus" class="mt-3 text-xs text-slate-400 text-center"></p>
                             </div>
                         </div>
@@ -9380,7 +9383,13 @@ const ST_LAYOUT_STANDARD={
 };
 const ST_LAYOUT_JNT=(()=>{ const x=stClone(ST_LAYOUT_STANDARD); delete x.p1_allow_storage; delete x.p1_current_storage; delete x.p1_daily_in; delete x.p1_current_accept; delete x.p1_total_storage; delete x.p1_daily_process;
  x.p1_landfill_allow={page:0,box:[118,744,190,761],align:'center'}; x.p1_landfill_daily_in={page:0,box:[205,744,274,761],align:'center'}; x.p1_landfill_current_accept={page:0,box:[282,744,345,761],align:'center'}; x.p1_landfill_remain={page:0,box:[356,744,432,761],align:'center'}; return x; })();
+const ST_LAYOUT_JOEUN_TRANSPORT={"p1_consignor_company":{"page":0,"box":[103.4,149.4,316.7,162.2],"align":"center","font_size":8.2},"p1_consignor_biz_no":{"page":0,"box":[323.6,149.4,537.5,162.2],"align":"center","font_size":8.2},"p1_consignor_rep":{"page":0,"box":[103.4,177.3,316.7,188.9],"align":"center","font_size":8.2},"p1_consignor_birth":{"page":0,"box":[323.6,177.3,537.5,188.9],"align":"center","font_size":8.2},"p1_consignor_address":{"page":0,"box":[103.4,203.4,353.3,216.8],"align":"center","font_size":8.2},"p1_consignor_phone":{"page":0,"box":[408.5,203.4,531.7,216.2],"align":"center","font_size":8.2},"p1_waste_name_code":{"page":0,"box":[101.1,264.4,181.3,289.4],"align":"center","font_size":7},"p1_waste_state":{"page":0,"box":[184.2,264.4,246.4,289.4],"align":"center","font_size":8.2},"p1_annual_amount":{"page":0,"box":[248.7,264.4,319,289.4],"align":"center","font_size":8.2},"p2_date":{"page":1,"box":[262.1,283,400.9,299.9],"align":"center","font_size":8.2},"p2_consignor_company":{"page":1,"box":[161,312.7,332.9,327.8],"align":"center","font_size":8.2},"p2_consignor_rep":{"page":1,"box":[377.1,312.7,476.5,327.8],"align":"center","font_size":8.2},"p2_applicant":{"page":1,"box":[336.4,742.8,477.6,757.3],"align":"center","font_size":8.2}};
+const ST_LAYOUT_WONJIN={"p1_consignor_company":{"page":0,"box":[113.4,146.3,328.1,158.9],"align":"center","font_size":8.2},"p1_consignor_biz_no":{"page":0,"box":[333.5,146.3,548.8,158.9],"align":"center","font_size":8.2},"p1_consignor_rep":{"page":0,"box":[113.4,173.9,328.1,185.9],"align":"center","font_size":8.2},"p1_consignor_birth":{"page":0,"box":[333.5,173.9,548.8,185.9],"align":"center","font_size":8.2},"p1_consignor_address":{"page":0,"box":[113.4,200.9,364.7,213.5],"align":"center","font_size":8.2},"p1_consignor_phone":{"page":0,"box":[418.1,200.3,541,213.5],"align":"center","font_size":8.2},"p1_waste_name_code":{"page":0,"box":[111.6,260.3,192.5,280.1],"align":"center","font_size":7},"p1_waste_state":{"page":0,"box":[195.5,260.3,256.7,280.1],"align":"center","font_size":8.2},"p1_annual_amount":{"page":0,"box":[259.7,260.3,329.3,280.1],"align":"center","font_size":8.2},"p1_allow_storage":{"page":0,"box":[110.4,675.9,192.5,694.5],"align":"center","font_size":8.2},"p1_current_storage":{"page":0,"box":[194.9,675.9,256.7,694.5],"align":"center","font_size":8.2},"p1_daily_in":{"page":0,"box":[259.7,675.9,328.7,694.5],"align":"center","font_size":8.2},"p1_current_accept":{"page":0,"box":[331.7,675.9,382.7,694.5],"align":"center","font_size":8.2},"p1_total_storage":{"page":0,"box":[385.7,675.9,472.6,694.5],"align":"center","font_size":8.2},"p1_daily_process":{"page":0,"box":[476.8,675.9,548.2,694.5],"align":"center","font_size":8.2},"p2_waste_name_code":{"page":1,"box":[102,143.9,183.5,173.3],"align":"center","font_size":7},"p2_process_method":{"page":1,"box":[185.9,143.9,248.3,173.3],"align":"center","font_size":8.2},"p2_facility_type":{"page":1,"box":[251.9,143.9,296.9,173.3],"align":"center","font_size":7},"p2_facility_capacity":{"page":1,"box":[300.5,143.9,416.3,173.3],"align":"center","font_size":7},"p2_annual_amount":{"page":1,"box":[419.3,143.9,474.4,173.3],"align":"center","font_size":8.2},"p2_accept_method":{"page":1,"box":[477.4,143.9,550,173.3],"align":"center","font_size":8.2},"p2_date":{"page":1,"box":[293.9,302.9,408.5,319],"align":"center","font_size":8.2},"p2_consignor_company":{"page":1,"box":[209.9,331,345.5,346.6],"align":"center","font_size":8.2},"p2_consignor_rep":{"page":1,"box":[388.1,331,489.4,346.6],"align":"center","font_size":8.2},"p2_applicant":{"page":1,"box":[347.9,729.3,488.8,743.6],"align":"center","font_size":8.2}};
+const ST_TRANSPORT_ID='joeun_transport';
+const ST_TRANSPORT_FIELDS=Object.keys(ST_LAYOUT_JOEUN_TRANSPORT);
 const ST_LAYOUT_PROFILES={
+ joeun_transport:ST_LAYOUT_JOEUN_TRANSPORT,
+ wonjin:ST_LAYOUT_WONJIN,
  standard:ST_LAYOUT_STANDARD,
  geodan:stShiftLayout(ST_LAYOUT_STANDARD,-14,-14),
  daekwang:ST_LAYOUT_STANDARD,
@@ -9392,7 +9401,7 @@ const ST_LAYOUT_PROFILES={
 function stTemplate(id){ return SUTAK_CONFIG.templates[id]||null; }
 function stSelectedTemplateId(){ return ctVal('stTemplateSelect'); }
 function stSelectedTemplate(){ return stTemplate(stSelectedTemplateId()); }
-function stProcessorToTemplateId(pid){ return SUTAK_CONFIG.processorMap[pid]||''; }
+function stProcessorToTemplateId(pid){ const id=SUTAK_CONFIG.processorMap[pid]||(Object.prototype.hasOwnProperty.call(SUTAK_CONFIG.templates,pid)?pid:''); return id&&stTemplate(id)?.mode!=='transport'?id:''; }
 function stNum(v,fallback=0){ const s=String(v??'').replace(/,/g,'').replace(/톤|ton|Ton|T/g,'').replace(/[^0-9.\-]/g,''); const n=Number(s); return Number.isFinite(n)?n:fallback; }
 function stFmt(v,decimals=2){ const s=String(v??'').trim(); if(!s) return ''; const n=stNum(s,NaN); if(!Number.isFinite(n)) return s; if(Math.abs(n-Math.round(n))<1e-9) return Math.round(n).toLocaleString('ko-KR'); return n.toLocaleString('ko-KR',{maximumFractionDigits:decimals}); }
 function stDateKo(iso){ const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?`${Number(m[1])} 년 ${Number(m[2])} 월 ${Number(m[3])} 일`:''; }
@@ -9581,6 +9590,7 @@ async function ctRefreshProcessorDb(){
      ctSetProcessorSelection(pid,true);
      ctApplyProcessorDbDefaults(pid);
    }
+   await stTryAutoTemplate(pid);
    stSyncFromContract(true);
    alert('팀 공용 처리장 DB의 최신값을 다시 불러왔습니다.');
  }catch(e){
@@ -9600,7 +9610,11 @@ async function stLoadSharedConfig(){
    _stSharedMaster={}; _stSharedRows={};
    for(const r of stRowsToObjects(mrows)){
       if(!r.template_id)continue; _stSharedMaster[r.template_id]=r; _stSharedRows[r.template_id]=r.__row;
-      const tpl=SUTAK_CONFIG.templates[r.template_id]; if(!tpl)continue;
+      let tpl=SUTAK_CONFIG.templates[r.template_id];
+      if(!tpl){
+        if(!/^[a-zA-Z0-9_-]+$/.test(r.template_id)||!r.처리장명||!r.파일명||!ctDbActive(r.active)||!['storage','landfill','transport'].includes(r.mode))continue;
+        tpl=SUTAK_CONFIG.templates[r.template_id]={name:r.처리장명,file:r.파일명,mode:r.mode,profile:r.profile||(r.mode==='landfill'?'jnt':'standard'),fixed:{}};
+      }
       const fixed={...tpl.fixed};
       const nums=['allow_storage','current_storage','daily_in','daily_process','landfill_allow','landfill_daily_in','landfill_remain'];
       nums.forEach(k=>{ if(r[k]!==''&&r[k]!=null){ const n=Number(String(r[k]).replace(/,/g,'')); if(Number.isFinite(n))fixed[k]=n; } });
@@ -9630,7 +9644,9 @@ async function stLoadSharedConfig(){
 
       if(shouldUse) _stSharedLayouts[r.template_id]=candidate;
    }
-   const help=ctEl('stSharedHelp'); if(help)help.textContent=`팀 공유 드라이브 설정 동기화 완료 · 처리장 ${Object.keys(_stSharedMaster).length}개 · 검수 좌표는 공용 Sheet에 저장되어 대시보드 업데이트 후에도 유지됩니다.`;
+   ctApplyCapacityDbToTemplates();
+   stRenderTemplateOptions();
+   const help=ctEl('stSharedHelp'); if(help)help.textContent=`팀 공유 드라이브 설정 동기화 완료 · 양식 ${Object.keys(_stSharedMaster).length}개 · 검수 좌표는 공용 Sheet에 저장되어 대시보드 업데이트 후에도 유지됩니다.`;
  }catch(e){ console.warn('공용 수탁 설정 로드 실패',e); const help=ctEl('stSharedHelp'); if(help)help.textContent='공용 설정을 불러오지 못해 로컬 설정으로 동작합니다. '+e.message; }
  stUpdateAdminUi();
 }
@@ -9661,6 +9677,10 @@ async function stConnectSharedDrive(){
    if(!_currentUserEmail) throw new Error('먼저 Google 계정으로 로그인해주세요.');
    await stEnsureUnifiedGoogleToken();
    await stLoadSharedConfig();
+   const pid=ctVal('ctProcessorSelect'), old=stSelectedTemplateId();
+   await ctLoadProcessorDb(true);
+   await stTryAutoTemplate(pid);
+   if(pid===ctVal('ctProcessorSelect')&&stProcessorToTemplateId(pid)!==old)stSyncFromContract(false);
    await stRefreshStatus();
    alert('공용 Google Drive 연결 상태를 새로고침했습니다.');
  } catch(e){
@@ -9734,25 +9754,109 @@ async function stSheetsAppend(range,values){
  const tok=await stEnsureSheetsToken(); const url=`https://sheets.googleapis.com/v4/spreadsheets/${ST_CONFIG_SHEET_ID}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
  const r=await fetch(url,{method:'POST',headers:{Authorization:`Bearer ${tok}`,'Content-Type':'application/json'},body:JSON.stringify({majorDimension:'ROWS',values})}); const j=await r.json(); if(!r.ok)throw new Error(j?.error?.message||`시트 추가 오류 ${r.status}`); return j;
 }
+function stRenderTemplateOptions(){
+ const sel=ctEl('stTemplateSelect'); if(!sel)return;
+ const current=sel.value;
+ const opts=[new Option('처리장 양식 선택','')];
+ for(const [id,t] of Object.entries(SUTAK_CONFIG.templates))if(t.mode!=='transport')opts.push(new Option(t.name,id));
+ sel.replaceChildren(...opts);
+ sel.value=current;
+}
+async function stListSharedPdfs(){
+ const tok=await stEnsureDriveToken(), q=`'${ST_SHARED_FOLDER_ID}' in parents and trashed=false and mimeType='application/pdf'`;
+ const files=[]; let page='';
+ do{
+   const params=new URLSearchParams({q,pageSize:'100',supportsAllDrives:'true',includeItemsFromAllDrives:'true',fields:'nextPageToken,incompleteSearch,files(id,name,modifiedTime,mimeType)'});
+   if(page)params.set('pageToken',page);
+   const res=await fetch('https://www.googleapis.com/drive/v3/files?'+params,{headers:{Authorization:`Bearer ${tok}`}});
+   const j=await res.json(); if(!res.ok||j.incompleteSearch)throw new Error(j?.error?.message||'공용 Drive 목록 조회 불완전');
+   files.push(...(j.files||[]).filter(f=>f.mimeType==='application/pdf'));page=j.nextPageToken||'';
+ }while(page);
+ return files;
+}
+function stNewPdfMatches(name,fileName){
+ const n=String(name||'').normalize('NFKC').trim().replace(/\s+/g,'');
+ const raw=String(fileName||'').normalize('NFKC').replace(/\.pdf$/i,'').trim();
+ if(!n||!raw)return false;
+ if(raw.replace(/\s+/g,'')===n)return true;
+ for(let i=1;i<raw.length;i++){
+   if(!/[\s_\-·(]/.test(raw[i]))continue;
+   if(raw.slice(0,i).replace(/\s+/g,'')===n)return true;
+ }
+ return false;
+}
+function stPickNewPdf(pid,processors,files,masters){
+ const p=processors[pid]; if(!p?.처리장명)return null;
+ const matches=files.filter(f=>stNewPdfMatches(p.처리장명,f.name));
+ if(matches.length!==1)return null;
+ const f=matches[0];
+ if(Object.values(masters).some(r=>r.drive_file_id===f.id && r.template_id!==pid))return null;
+ if(Object.entries(processors).some(([other,r])=>other!==pid && stNewPdfMatches(r.처리장명,f.name)))return null;
+ return f;
+}
+const _stAutoRegister=new Map();
+async function stEnsureProcessorTemplate(pid){
+ if(!pid||!stCanManageShared()||!/^[a-zA-Z0-9_-]+$/.test(pid))return false;
+ const known=stProcessorToTemplateId(pid);
+ if(known&&_stSharedMaster[known]?.drive_file_id)return true;
+ if(_stAutoRegister.has(pid))return _stAutoRegister.get(pid);
+ const task=(async()=>{
+   await stLoadSharedConfig();
+   const tid=stProcessorToTemplateId(pid);
+   if(tid&&_stSharedMaster[tid]?.drive_file_id)return true;
+   const p=_ctProcessorDb[pid],c=_ctCapacityDb[pid];
+   if(!p||!ctDbActive(p.active))return false;
+   const files=await stListSharedPdfs();
+   const rows=await stFetchSheetValues(`${ST_MASTER_TAB}!A:X`);
+   const expected=['template_id','처리장명','파일명','mode','profile','source','note','drive_file_id','drive_modified_time','file_hash','allow_storage','current_storage','daily_in','daily_process','process_method','facility_type','facility_capacity','accept_method','landfill_allow','landfill_daily_in','landfill_remain','updated_at','updated_by','active'];
+   if(!rows[0]||expected.some((h,i)=>rows[0][i]!==h))throw new Error('수탁 양식 마스터 헤더 확인 필요');
+   const masters=Object.fromEntries(stRowsToObjects(rows).filter(r=>r.template_id).map(r=>[r.template_id,r]));
+   const existing=masters[tid||pid];
+   if(existing){
+     if(!ctDbActive(existing.active))return false;
+     if(existing.drive_file_id){await stLoadSharedConfig();return true;}
+     const tpl=stTemplate(tid||pid);
+     const aliases=stSharedPdfAliases(tid||pid,tpl);
+     const exact=files.filter(f=>aliases.includes(stNormName(f.name)));
+     const file=exact.length===1?exact[0]:(exact.length===0?stPickNewPdf(pid,_ctProcessorDb,files,masters):null);
+     if(!file||Object.values(masters).some(r=>r.drive_file_id===file.id&&r.template_id!==existing.template_id))return false;
+     await stSheetsPutRange(`${ST_MASTER_TAB}!C${existing.__row}`,[[file.name]]);
+     await stSheetsPutRange(`${ST_MASTER_TAB}!H${existing.__row}:I${existing.__row}`,[[file.id,file.modifiedTime||'']]);
+     await stLoadSharedConfig(); return true;
+   }
+   if(tid||!c||!ctDbActive(c.active)||!['storage','landfill'].includes(c.mode))return false;
+   const file=stPickNewPdf(pid,_ctProcessorDb,files,masters);
+   if(!file)return false;
+   const value=k=>c[k]??'';
+   await stSheetsAppend(`${ST_MASTER_TAB}!A:X`,[[pid,p.처리장명,file.name,c.mode,c.mode==='landfill'?'jnt':'standard','','신규 양식 · 최초 좌표 검수 필요',file.id,file.modifiedTime||'','',value('허용보관량'),value('현재폐기물보관량'),value('1일평균폐기물반입량'),value('1일폐기물처리량'),p.처리방법||'','','','수시',value('매립허가용량'),value('매립1일평균반입량'),value('남은매립용량'),new Date().toISOString(),_currentUserEmail||'','TRUE']]);
+   await stLoadSharedConfig();
+   return !!stProcessorToTemplateId(pid);
+ })();
+ _stAutoRegister.set(pid,task);
+ try{return await task;}finally{_stAutoRegister.delete(pid);}
+}
+async function stTryAutoTemplate(pid){
+ try{return await stEnsureProcessorTemplate(pid);}
+ catch(e){console.warn('신규 수탁 원본 자동연결 실패',e); const help=ctEl('stSharedHelp'); if(help)help.textContent='신규 수탁 원본 연결 실패 · '+e.message;return false;}
+}
 async function stAdminMatchDriveFiles(){
  if(!stCanManageShared()){alert('대시보드 로그인 허용 사용자만 공용 원본 자동매칭을 사용할 수 있습니다.');return;}
  try{
-   const tok=await stEnsureDriveToken();
-   const q=encodeURIComponent(`'${ST_SHARED_FOLDER_ID}' in parents and trashed=false`);
-   const r=await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files(id,name,modifiedTime,size,mimeType,driveId)`,{headers:{Authorization:`Bearer ${tok}`}}); const j=await r.json(); if(!r.ok)throw new Error(j?.error?.message||'Drive 목록 조회 실패');
-   const files=(j.files||[]).filter(f=>f.mimeType==='application/pdf'); let matched=0,miss=[];
+   await ctLoadProcessorDb(true);
+   await stTryAutoTemplate(ctVal('ctProcessorSelect'));
+   const files=await stListSharedPdfs(); let matched=0,miss=[];
    for(const [id,tpl] of Object.entries(SUTAK_CONFIG.templates)){
      const row=_stSharedRows[id]; if(!row)continue;
-     const f=stFindSharedPdfForTemplate(id,tpl,files);
+     const candidates=files.filter(f=>stSharedPdfAliases(id,tpl).includes(stNormName(f.name)));
+     const f=candidates.length===1?candidates[0]:null;
      if(!f){
-       // 공용 폴더에 파일이 없으면 과거의 잘못된/삭제된 Drive ID를 그대로 쓰지 않음
-       await stSheetsPutRange(`${ST_MASTER_TAB}!H${row}:I${row}`,[['','']]);
+       // A missing or ambiguous match must never erase a known link.
        miss.push(tpl.name);
        continue;
      }
      await stSheetsPutRange(`${ST_MASTER_TAB}!H${row}:I${row}`,[[f.id,f.modifiedTime||'']]); matched++;
    }
-   await stLoadSharedConfig(); await stRefreshStatus(); alert(`공용 Drive 원본 자동매칭 완료: ${matched}개${miss.length?`\n\n미매칭 ${miss.length}개: ${miss.join(', ')}`:''}`);
+   await stLoadSharedConfig(); stSyncFromContract(false); await stRefreshStatus(); alert(`공용 Drive 원본 자동매칭 완료: ${matched}개${miss.length?`\n\n미매칭 ${miss.length}개: ${miss.join(', ')}`:''}`);
  }catch(e){console.error(e);alert('Drive 원본 자동매칭 실패\n'+e.message);}
 }
 async function stSaveSharedLayout(id,layout,hash,verified){
@@ -9788,7 +9892,8 @@ async function stInitSutakSection(){
  if(!_stInitialized){
    await stLoadSharedConfig();
    await ctLoadProcessorDb(true);
-   const sel=ctEl('stTemplateSelect'); if(sel){ sel.innerHTML='<option value="">처리장 양식 선택</option>'+Object.entries(SUTAK_CONFIG.templates).map(([id,t])=>`<option value="${id}">${t.name}</option>`).join(''); }
+   await stTryAutoTemplate(ctVal('ctProcessorSelect'));
+   stRenderTemplateOptions();
    const d=ctEl('stIssueDate'); if(d&&!d.value)d.value=ctTodayLocal();
    _stInitialized=true;
  }
@@ -9881,6 +9986,7 @@ function stClearDynamicValues(recalculate=true){
 function stToggleMode(){ const land=stMode()==='landfill'; ctEl('stStorageBlock')?.classList.toggle('hidden',land); ctEl('stLandfillBlock')?.classList.toggle('hidden',!land); }
 
 async function stRefreshStatus(){
+ stRefreshTransportStatus().catch(e=>console.warn('조은환경 양식 상태 확인 실패',e));
  const id=stSelectedTemplateId(), tpl=stSelectedTemplate(), info=ctEl('stTemplateFileInfo'), badge=ctEl('stTemplateBadge'), lay=ctEl('stLayoutStatus'), btn=ctEl('stDownloadBtn');
  stUpdateAdminUi();
  if(!tpl){ if(info)info.textContent='수탁 처리장 양식을 선택하세요.'; if(badge){badge.textContent='양식 미선택';badge.className='st-badge bg-slate-100 text-slate-600 border border-slate-200';} if(lay)lay.textContent='-'; if(btn)btn.disabled=true; return; }
@@ -9941,18 +10047,20 @@ async function stBulkRegisterTemplates(fileList){
 async function stDeleteSelectedTemplate(){ const id=stSelectedTemplateId(); if(!id)return; if(!confirm(`「${stSelectedTemplate()?.name}」의 브라우저 저장 원본과 좌표를 삭제할까요?`))return; await stDbDelete(id); await stRefreshStatus(); }
 
 function stRequiredFieldsForMode(mode){
+ if(mode==='transport')return ST_TRANSPORT_FIELDS.filter(f=>!['p1_consignor_birth','p1_consignor_phone','p2_applicant'].includes(f));
  const common=['p1_consignor_company','p1_consignor_biz_no','p1_consignor_rep','p1_consignor_address','p1_waste_name_code','p1_waste_state','p1_annual_amount','p2_waste_name_code','p2_process_method','p2_annual_amount','p2_date','p2_consignor_company','p2_consignor_rep','p2_applicant'];
  return mode==='landfill'?common.concat(['p1_landfill_allow','p1_landfill_daily_in','p1_landfill_current_accept','p1_landfill_remain']):common.concat(['p1_allow_storage','p1_current_storage','p1_daily_in','p1_current_accept','p1_total_storage','p1_daily_process']);
 }
 function stFieldsForCalibration(mode){
+ if(mode==='transport')return [...ST_TRANSPORT_FIELDS];
  const order=['p1_consignor_company','p1_consignor_biz_no','p1_consignor_rep','p1_consignor_birth','p1_consignor_address','p1_consignor_phone','p1_waste_name_code','p1_waste_state','p1_annual_amount'];
  if(mode==='landfill') order.push('p1_landfill_allow','p1_landfill_daily_in','p1_landfill_current_accept','p1_landfill_remain');
  else order.push('p1_allow_storage','p1_current_storage','p1_daily_in','p1_current_accept','p1_total_storage','p1_daily_process');
  order.push('p2_waste_name_code','p2_process_method','p2_facility_type','p2_facility_capacity','p2_annual_amount','p2_accept_method','p2_date','p2_consignor_company','p2_consignor_rep','p2_applicant'); return order;
 }
 
-async function stOpenCalibration(){
- const id=stSelectedTemplateId(); if(!id){alert('먼저 수탁 처리장 양식을 선택해주세요.');return;}
+async function stOpenCalibration(templateId){
+ const id=templateId||stSelectedTemplateId(); if(!id){alert('먼저 수탁 처리장 양식을 선택해주세요.');return;}
  let rec; try{rec=await stGetEffectiveRecord(id,{needData:true});}catch(e){alert('공용 원본을 불러오지 못했습니다.\n'+e.message);return;}
  if(!rec?.data){alert('공용 Drive 원본이 연결되지 않았습니다. 팀원 중 한 명이 Drive 원본 자동매칭을 실행하거나 로컬 PDF를 임시등록해주세요.');return;}
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -10018,9 +10126,11 @@ function stValidateSutakInputs(){
 }
 
 function stBuildFields(){
- const t=stSelectedTemplate(),d=t?.fixed||{},annual=ctVal('ctAnnualVolume'),pm=ctVal('ctTreatmentMethod')||d.process_method||'';
+ const t=stSelectedTemplate(),d=t?.fixed||{},annual=ctVal('ctAnnualVolume'); let pm=ctVal('ctTreatmentMethod')||d.process_method||'';
+ if(stSelectedTemplateId()==='wonjin'&&String(pm).trim()==='2005')pm='농업생산 활동에\n사용(2005)';
  const base={p1_consignor_company:ctVal('ctEmitterName'),p1_consignor_biz_no:ctFormatBizNo(ctVal('ctEmitterBizNo')),p1_consignor_rep:ctVal('ctEmitterRep'),p1_consignor_birth:stFormatCorpNo(ctVal('stConsignorCorpNo')),p1_consignor_address:ctVal('ctEmitterAddress'),p1_consignor_phone:ctVal('stConsignorPhone'),p1_waste_name_code:stWasteNameCode(),p1_waste_state:ctVal('ctWasteForm')||'고상',p1_annual_amount:annual,
  p2_waste_name_code:stWasteNameCode(),p2_process_method:pm,p2_facility_type:ctVal('stFacilityType')||d.facility_type||'',p2_facility_capacity:ctVal('stFacilityCapacity')||d.facility_capacity||'',p2_annual_amount:annual,p2_accept_method:ctVal('stAcceptMethod')||d.accept_method||'수시',p2_date:stDateKo(ctVal('stIssueDate')),p2_consignor_company:ctVal('ctEmitterName'),p2_consignor_rep:ctVal('ctEmitterRep'),p2_applicant:`${ctVal('ctEmitterName')} ${ctVal('ctEmitterRep')}`.trim()};
+ if(stSelectedTemplateId()==='wonjin'&&base.p2_facility_type==='발효시설 / 분쇄시설 / 선별시설')base.p2_facility_type='발효시설\n분쇄시설\n선별시설';
  if(t?.mode==='landfill') Object.assign(base,{p1_landfill_allow:stFmt(ctVal('stLandfillAllow')),p1_landfill_daily_in:stFmt(ctVal('stLandfillDailyIn')),p1_landfill_current_accept:stFmt(ctVal('stLandfillCurrentAccept')),p1_landfill_remain:stFmt(ctVal('stLandfillRemain'))});
  else Object.assign(base,{p1_allow_storage:stFmt(ctVal('stAllowStorage')),p1_current_storage:stFmt(ctVal('stCurrentStorage')),p1_daily_in:stFmt(ctVal('stDailyIn')),p1_current_accept:stFmt(ctVal('stCurrentAccept')),p1_total_storage:stFmt(ctVal('stTotalStorage')),p1_daily_process:stFmt(ctVal('stDailyProcess'))});
  return base;
@@ -10039,6 +10149,46 @@ async function stOverlayPdfNative(bytes,fields,layout){
    const png=await stTextPngBytes(value,w-inset*2,h-inset*2,cfg); const img=await pdf.embedPng(png); p.drawImage(img,{x:x1+inset,y:ph-y2+inset,width:w-inset*2,height:h-inset*2});
  }
  return await pdf.save({useObjectStreams:false,addDefaultPage:false});
+}
+async function stRefreshTransportStatus(){
+ const label=ctEl('stTransportStatus');
+ if(!label)return;
+ const rec=stTemplate(ST_TRANSPORT_ID)?await stGetEffectiveRecord(ST_TRANSPORT_ID,{needData:false}):null;
+ label.textContent=!rec?'조은환경 원본 미연결':rec.verified?'조은환경 위치 검수 완료':'조은환경 위치 최초 검수 필요';
+}
+function stBuildTransportFields(plantFields){
+ // Only common customer/waste/date fields. Never transfer plant capacity or permit information.
+ return Object.fromEntries(ST_TRANSPORT_FIELDS.filter(k=>Object.prototype.hasOwnProperty.call(plantFields,k)).map(k=>[k,plantFields[k]]));
+}
+async function stDownloadSutakPair(){
+ if(!stValidateSutakInputs())return;
+ const id=stSelectedTemplateId(),tpl=stSelectedTemplate(),btn=ctEl('stPairDownloadBtn'),status=ctEl('stDownloadStatus');
+ if(btn?.disabled)return;
+ const old=btn?.innerHTML;
+ // Freeze the input snapshot before any asynchronous read.
+ const fields=stBuildFields(), transportFields=stBuildTransportFields(fields);
+ const plantName=ctSafeFilename(ctVal('ctProcessorName')||tpl.name), customer=ctSafeFilename(ctVal('ctEmitterName')), day=ctVal('stIssueDate').replace(/-/g,'');
+ try{
+   if(btn){btn.disabled=true;btn.textContent='PDF 2개 생성 중…';}
+   if(typeof JSZip==='undefined')throw new Error('ZIP 라이브러리를 불러오지 못했습니다.');
+   const [plant,carrier]=await Promise.all([stGetEffectiveRecord(id,{needData:true}),stGetEffectiveRecord(ST_TRANSPORT_ID,{needData:true})]);
+   for(const [name,rec] of [['처리장',plant],['조은환경',carrier]]){
+     if(!rec?.data)throw new Error(name+' 원본 PDF 미연결');
+     if(rec.hashMismatch||!rec.verified)throw new Error(name+' 원본의 입력 위치 확인/보정을 먼저 완료해주세요.');
+   }
+   if(stRequiredFieldsForMode('transport').some(k=>!carrier.layout?.[k]?.box))throw new Error('조은환경 필수 좌표가 없습니다. 다시 검수해주세요.');
+   // Limit the layout as well as the fields to the transport whitelist.
+   const safeCarrierLayout=Object.fromEntries(Object.entries(carrier.layout||{}).filter(([k])=>ST_TRANSPORT_FIELDS.includes(k)));
+   const [p,c]=await Promise.all([stOverlayPdfNative(plant.data,fields,plant.layout),stOverlayPdfNative(carrier.data,transportFields,safeCarrierLayout)]);
+   const zip=new JSZip();
+   zip.file(`수탁처리능력확인서_처리장_${plantName}_${customer}_${day}.pdf`,p);
+   zip.file(`수탁처리능력확인서_조은환경_수집운반_${customer}_${day}.pdf`,c);
+   const blob=await zip.generateAsync({type:'blob'});
+   const url=URL.createObjectURL(blob),a=document.createElement('a');
+   a.href=url;a.download=`수탁처리능력확인서_2종_${customer}_${day}.zip`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+   if(status)status.textContent='✅ 처리장·조은환경 PDF 2개 생성 완료';
+ }catch(e){if(status)status.textContent='❌ '+e.message;alert('수탁확인서 2종 생성 실패\n'+e.message);}
+ finally{if(btn){btn.disabled=false;btn.innerHTML=old;}await stRefreshStatus();}
 }
 function stDownloadBytes(bytes,name){ const blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000); }
 async function stDownloadSutakPdf(){
@@ -10095,7 +10245,10 @@ if(typeof ctOnProcessorChange==='function'){
      try{
        const selectedBefore=ctVal('ctProcessorSelect');
        await ctLoadProcessorDb(true);
+       if(selectedBefore!==ctVal('ctProcessorSelect'))return;
        if(selectedBefore && _ctProcessorDb[selectedBefore]){
+         await stTryAutoTemplate(selectedBefore);
+         if(selectedBefore!==ctVal('ctProcessorSelect'))return;
          ctSetProcessorSelection(selectedBefore,true);
          ctApplyProcessorDbDefaults(selectedBefore);
        }
